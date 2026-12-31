@@ -5,6 +5,7 @@ import { UpgradeScripts } from './upgrades.js'
 import { UpdateActions } from './actions.js'
 import { OPTION_FEEDBACKS, UpdateFeedbacks } from './feedbacks.js'
 import type { Timers } from './options.js'
+import { httpGet } from './http.js'
 import WebSocket from 'ws'
 import { UpdatePresets } from './presets.js'
 import type { CompanionVariableValues, SomeCompanionConfigField } from '@companion-module/base'
@@ -57,9 +58,6 @@ export default class ModuleInstance extends InstanceBase<ModuleTypes> {
 
 		if (await this.loadTimers()) {
 			this.log('debug', 'Countdown module initiated')
-			this.updateStatus(InstanceStatus.Ok)
-		} else {
-			this.updateStatus(InstanceStatus.ConnectionFailure)
 		}
 	}
 
@@ -141,8 +139,7 @@ export default class ModuleInstance extends InstanceBase<ModuleTypes> {
 	async loadTimers(): Promise<boolean> {
 		const { ip, port } = this.getTarget()
 		try {
-			const response = await fetch(`http://${ip}:${port}/timers`)
-			this.applyTimers((await response.json()) as Timers)
+			this.applyTimers(JSON.parse(await httpGet(`http://${ip}:${port}/timers`)) as Timers)
 			return true
 		} catch (error: any) {
 			this.log('error', `Could not load the timers: ${error.message}`)
@@ -153,7 +150,6 @@ export default class ModuleInstance extends InstanceBase<ModuleTypes> {
 	async configUpdated(config: ModuleConfig): Promise<void> {
 		this.config = config
 		this.initWebSocket()
-		this.updateStatus(InstanceStatus.Ok)
 	}
 
 	// Return config fields for web config
@@ -240,12 +236,10 @@ export default class ModuleInstance extends InstanceBase<ModuleTypes> {
 		} catch {
 			return
 		}
-		this.log('debug', `Message received: ${text}`)
 
 		const update = msgValue.update
 
 		if (msgValue.type === 'timerEngine') {
-			this.log('debug', 'Timer Engine update')
 			this.applyTimerState(update)
 		} else if (msgValue.type === 'config') {
 			this.applyTimers(update as Timers)

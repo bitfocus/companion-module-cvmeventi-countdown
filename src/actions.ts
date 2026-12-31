@@ -1,11 +1,11 @@
 import type ModuleInstance from './main.js'
-import got from 'got'
 import type {
 	CompanionActionDefinitions,
 	CompanionInputFieldDropdown,
 	CompanionInputFieldNumber,
 } from '@companion-module/base'
 import { InstanceStatus } from '@companion-module/base'
+import { httpGet } from './http.js'
 import {
 	CONTENT_AT_RESET,
 	TIMER_SWITCHES,
@@ -14,6 +14,7 @@ import {
 	followTimerDropdown,
 	timerDropdown,
 	timerOptionPath,
+	timerPath,
 	toCountdownColor,
 	windowDropdown,
 	windowOptionPath,
@@ -38,17 +39,6 @@ export type ActionsSchema = {
 	'set-window-switch': { options: { window: string; option: string; value: string } }
 	'set-content-at-reset': { options: { window: string; content: string } }
 	'set-window-color': { options: { window: string; option: string; color: number } }
-}
-
-// Countdown explains why it refused an option in the body of the response
-function errorReason(body: unknown): string {
-	if (typeof body !== 'string') return ''
-	try {
-		const { error } = JSON.parse(body) as { error?: string }
-		return error ? `: ${error}` : ''
-	} catch {
-		return ''
-	}
 }
 
 function timeFields(
@@ -78,15 +68,15 @@ export function UpdateActions(self: ModuleInstance): void {
 		const { ip, port } = self.getTarget()
 
 		try {
-			await got(`http://${ip}:${port}${path}`, { signal })
+			await httpGet(`http://${ip}:${port}${path}`, signal)
 
 			self.updateStatus(InstanceStatus.Ok)
 		} catch (e: any) {
 			// The user stopped the actions: nothing is wrong with the connection
 			if (signal.aborted) throw e
 
-			self.log('error', `HTTP GET Request failed (${e.message})${errorReason(e.response?.body)}`)
-			self.updateStatus(InstanceStatus.UnknownError, e.code)
+			self.log('error', `HTTP GET Request failed (${e.message})`)
+			self.updateStatus(InstanceStatus.UnknownError, e.message)
 		}
 	}
 
@@ -111,45 +101,45 @@ export function UpdateActions(self: ModuleInstance): void {
 		start: {
 			name: 'Start Timer',
 			options: [timerIdOption],
-			callback: async ({ options }, { signal }) => doAction(`/timer/${options.timerId}/start`, signal),
+			callback: async ({ options }, { signal }) => doAction(timerPath(options.timerId, 'start'), signal),
 		},
 		pause: {
 			name: 'Pause Timer',
 			options: [timerIdOption],
-			callback: async ({ options }, { signal }) => doAction(`/timer/${options.timerId}/pause`, signal),
+			callback: async ({ options }, { signal }) => doAction(timerPath(options.timerId, 'pause'), signal),
 		},
 		resume: {
 			name: 'Resume Timer',
 			options: [timerIdOption],
-			callback: async ({ options }, { signal }) => doAction(`/timer/${options.timerId}/resume`, signal),
+			callback: async ({ options }, { signal }) => doAction(timerPath(options.timerId, 'resume'), signal),
 		},
 		toggle: {
 			name: 'Toggle Pause/Resume',
 			options: [timerIdOption],
-			callback: async ({ options }, { signal }) => doAction(`/timer/${options.timerId}/toggle-pause`, signal),
+			callback: async ({ options }, { signal }) => doAction(timerPath(options.timerId, 'toggle-pause'), signal),
 		},
 		reset: {
 			name: 'Reset Timer',
 			options: [timerIdOption],
-			callback: async ({ options }, { signal }) => doAction(`/timer/${options.timerId}/reset`, signal),
+			callback: async ({ options }, { signal }) => doAction(timerPath(options.timerId, 'reset'), signal),
 		},
 		set: {
 			name: 'Set Time',
 			options: [timerIdOption, ...setFields],
 			callback: async ({ options: { timerId, hours, minutes, seconds } }, { signal }) =>
-				doAction(`/timer/${timerId}/set/${hours}/${minutes}/${seconds}`, signal),
+				doAction(timerPath(timerId, `set/${hours}/${minutes}/${seconds}`), signal),
 		},
 		'jog-set': {
 			name: 'Jog set time',
 			options: [timerIdOption, ...jogFields],
 			callback: async ({ options: { timerId, hours, minutes, seconds } }, { signal }) =>
-				doAction(`/timer/${timerId}/jog-set/${hours}/${minutes}/${seconds}`, signal),
+				doAction(timerPath(timerId, `jog-set/${hours}/${minutes}/${seconds}`), signal),
 		},
 		'jog-current': {
 			name: 'Jog current time',
 			options: [timerIdOption, ...jogFields],
 			callback: async ({ options: { timerId, hours, minutes, seconds } }, { signal }) =>
-				doAction(`/timer/${timerId}/jog-current/${hours}/${minutes}/${seconds}`, signal),
+				doAction(timerPath(timerId, `jog-current/${hours}/${minutes}/${seconds}`), signal),
 		},
 		'set-message': {
 			name: 'Set Message',
@@ -164,7 +154,7 @@ export function UpdateActions(self: ModuleInstance): void {
 				},
 			],
 			callback: async ({ options }, { signal }) =>
-				doAction(`/timer/${options.timerId}/message/${encodeURIComponent(options.message ?? '')}`, signal),
+				doAction(timerPath(options.timerId, `message/${encodeURIComponent(options.message ?? '')}`), signal),
 		},
 		'set-timer-switch': {
 			name: 'Timer option: on/off',

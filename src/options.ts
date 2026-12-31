@@ -105,8 +105,12 @@ function parseTarget(target: string): { timerId: string; windowId: string } {
 	return { timerId, windowId: windowId || ALL_WINDOWS }
 }
 
+export function timerPath(timerId: string, command: string): string {
+	return `/timer/${encodeURIComponent(timerId)}/${command}`
+}
+
 export function timerOptionPath(timerId: string, option: string, value: string): string {
-	return `/timer/${encodeURIComponent(timerId)}/option/${encodeURIComponent(option)}/${encodeURIComponent(value)}`
+	return timerPath(timerId, `option/${encodeURIComponent(option)}/${encodeURIComponent(value)}`)
 }
 
 export function windowOptionPath(target: string, option: string, value: string): string {
